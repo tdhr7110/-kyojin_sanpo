@@ -1,0 +1,1616 @@
+/**
+ * data.js — マスターデータ定義
+ * 巨人の成長テーブル・進撃ルート・名産品・被害計算の係数など、
+ * ゲームバランスに関わる数値はすべてこのファイルにまとめてある。
+ * UI/ロジックのコードとは分離しているので、数値調整はここだけ触れば良い。
+ */
+
+// ------------------------------------------------------------
+// ゲーム設定（デフォルト値）。テストモードで実行時に上書きされる。
+// ------------------------------------------------------------
+const defaultGameConfig = {
+  // 巨人の成長段階（身長・m）。何段階でも増減してよい。
+  heightStages: [10, 15, 25, 40, 60, 100, 150, 250, 500],
+
+  // heightStages[i] → heightStages[i+1] へサイズアップするのに必要な成長ポイント
+  // 長さは heightStages.length - 1
+  growthThresholds: [200, 400, 700, 1200, 2000, 3500, 6000, 10000],
+
+  // 歩幅係数：歩幅(m) = 身長(m) × strideCoefficient
+  strideCoefficient: 0.6,
+
+  // 被害計算の係数。被害量 = 移動距離(km) × 身長(m) × 係数 × 地域係数 × 倍率
+  damage: {
+    buildingCoefficient: 4,     // 建物被害（棟）
+    vehicleCoefficient: 12,     // 車両被害（台）
+    yenCoefficient: 0.9,        // 被害額（億円）
+    buildingMultiplier: 1.0,
+    vehicleMultiplier: 1.0,
+    yenMultiplier: 1.0,
+  },
+};
+
+// ------------------------------------------------------------
+// 進撃ルート（東京固定スタート）
+// cumulativeDistanceKm: 東京からの累積距離。この距離に到達すると当該地域圏内とみなす。
+// damageCoefficient: 地域ごとの被害倍率（都市部ほど高くする、など）
+// ------------------------------------------------------------
+const regionData = [
+  { id: "tokyo", name: "東京", cumulativeDistanceKm: 0, damageCoefficient: 1.0 },
+  { id: "kanagawa", name: "神奈川", cumulativeDistanceKm: 40, damageCoefficient: 1.0 },
+  { id: "shizuoka", name: "静岡", cumulativeDistanceKm: 180, damageCoefficient: 1.05 },
+  { id: "aichi", name: "愛知", cumulativeDistanceKm: 320, damageCoefficient: 1.1 },
+  { id: "kyoto", name: "京都", cumulativeDistanceKm: 450, damageCoefficient: 1.15 },
+  { id: "osaka", name: "大阪", cumulativeDistanceKm: 500, damageCoefficient: 1.2 },
+  { id: "okayama", name: "岡山", cumulativeDistanceKm: 650, damageCoefficient: 1.15 },
+  { id: "hiroshima", name: "広島", cumulativeDistanceKm: 780, damageCoefficient: 1.2 },
+  { id: "yamaguchi", name: "山口", cumulativeDistanceKm: 900, damageCoefficient: 1.15 },
+  { id: "fukuoka", name: "福岡", cumulativeDistanceKm: 1050, damageCoefficient: 1.25 },
+];
+
+// ------------------------------------------------------------
+// 名産データ（地域データとは分離。regionId をキーに紐付ける）
+// growthPoints: 成長ポイント / rarity: 表示用レア度 / probability: 出現重み
+// ------------------------------------------------------------
+const specialtyData = {
+  tokyo: [],
+  kanagawa: [
+    { name: "崎陽軒のシウマイ", growthPoints: 150, rarity: "common", probability: 0.55 },
+    { name: "鎌倉野菜", growthPoints: 130, rarity: "common", probability: 0.3 },
+    { name: "湘南しらす", growthPoints: 300, rarity: "rare", probability: 0.15 },
+  ],
+  shizuoka: [
+    { name: "静岡茶", growthPoints: 180, rarity: "common", probability: 0.5 },
+    { name: "うなぎパイ", growthPoints: 220, rarity: "common", probability: 0.35 },
+    { name: "駿河湾の生しらす", growthPoints: 420, rarity: "rare", probability: 0.15 },
+  ],
+  aichi: [
+    { name: "味噌カツ", growthPoints: 200, rarity: "common", probability: 0.5 },
+    { name: "ひつまぶし", growthPoints: 250, rarity: "common", probability: 0.35 },
+    { name: "八丁味噌", growthPoints: 450, rarity: "rare", probability: 0.15 },
+  ],
+  kyoto: [
+    { name: "八つ橋", growthPoints: 210, rarity: "common", probability: 0.5 },
+    { name: "京漬物", growthPoints: 230, rarity: "common", probability: 0.35 },
+    { name: "京抹茶スイーツ", growthPoints: 480, rarity: "rare", probability: 0.15 },
+  ],
+  osaka: [
+    { name: "たこ焼き", growthPoints: 220, rarity: "common", probability: 0.5 },
+    { name: "お好み焼き", growthPoints: 240, rarity: "common", probability: 0.35 },
+    { name: "551蓬莱の豚まん", growthPoints: 500, rarity: "rare", probability: 0.15 },
+  ],
+  okayama: [
+    { name: "白桃", growthPoints: 250, rarity: "common", probability: 0.5 },
+    { name: "マスカット・オブ・アレキサンドリア", growthPoints: 280, rarity: "common", probability: 0.35 },
+    { name: "きびだんご", growthPoints: 520, rarity: "rare", probability: 0.15 },
+  ],
+  hiroshima: [
+    { name: "広島風お好み焼き", growthPoints: 260, rarity: "common", probability: 0.5 },
+    { name: "牡蠣", growthPoints: 290, rarity: "common", probability: 0.35 },
+    { name: "もみじ饅頭", growthPoints: 540, rarity: "rare", probability: 0.15 },
+  ],
+  yamaguchi: [
+    { name: "ふぐ", growthPoints: 300, rarity: "common", probability: 0.5 },
+    { name: "瓦そば", growthPoints: 310, rarity: "common", probability: 0.35 },
+    { name: "夏みかんスイーツ", growthPoints: 560, rarity: "rare", probability: 0.15 },
+  ],
+  fukuoka: [
+    { name: "明太子", growthPoints: 320, rarity: "common", probability: 0.5 },
+    { name: "豚骨ラーメン", growthPoints: 340, rarity: "common", probability: 0.35 },
+    { name: "もつ鍋", growthPoints: 600, rarity: "rare", probability: 0.15 },
+  ],
+};
+
+/**
+ * game.js — コアゲームロジック
+ * 歩幅/距離/到達地域の判定、被害計算、成長判定、名産抽選、進撃処理(advance)をまとめる。
+ * UI(ui.js)からは Game.advance() を呼ぶだけで一連の処理が完結する。
+ */
+
+const Game = {
+  calcStride(height) {
+    return height * State.config.strideCoefficient;
+  },
+
+  maxRouteDistanceKm() {
+    return regionData[regionData.length - 1].cumulativeDistanceKm;
+  },
+
+  // 位置(km)からその時点で「到達している」地域のインデックスを返す
+  findRegionIndexByPosition(positionKm) {
+    if (positionKm <= 0) return 0;
+    for (let i = 1; i < regionData.length; i++) {
+      if (positionKm <= regionData[i].cumulativeDistanceKm) return i;
+    }
+    return regionData.length - 1;
+  },
+
+  pickWeightedSpecialty(list) {
+    const total = list.reduce((sum, item) => sum + item.probability, 0);
+    if (total <= 0) return list[0];
+    let r = Math.random() * total;
+    for (const item of list) {
+      if (r < item.probability) return item;
+      r -= item.probability;
+    }
+    return list[list.length - 1];
+  },
+
+  calcDamage(distanceKm, height, regionDamageCoefficient) {
+    const d = State.config.damage;
+    const base = distanceKm * height * regionDamageCoefficient;
+    return {
+      buildings: Math.round(base * d.buildingCoefficient * d.buildingMultiplier),
+      vehicles: Math.round(base * d.vehicleCoefficient * d.vehicleMultiplier),
+      yen: Math.round(base * d.yenCoefficient * d.yenMultiplier),
+    };
+  },
+
+  // 成長ポイントに応じて段階的にサイズアップさせる（一度に複数段階上がることもある）
+  applyGrowth() {
+    const cfg = State.config;
+    const st = State.state;
+    const oldHeight = st.height;
+    const oldStageIndex = st.heightStageIndex;
+    let leveledUp = false;
+
+    while (
+      st.heightStageIndex < cfg.heightStages.length - 1 &&
+      st.growthPoints >= cfg.growthThresholds[st.heightStageIndex]
+    ) {
+      st.growthPoints -= cfg.growthThresholds[st.heightStageIndex];
+      st.heightStageIndex += 1;
+      st.height = cfg.heightStages[st.heightStageIndex];
+      leveledUp = true;
+    }
+
+    return { leveledUp, oldHeight, newHeight: st.height, oldStageIndex, newStageIndex: st.heightStageIndex };
+  },
+
+  nextThreshold() {
+    const cfg = State.config;
+    const st = State.state;
+    if (st.heightStageIndex >= cfg.heightStages.length - 1) return null; // 最大サイズ
+    return cfg.growthThresholds[st.heightStageIndex];
+  },
+
+  // 1日分の進撃処理。stepsToday(今日の歩数) を受け取り、結果オブジェクトを返す。
+  advance(stepsToday) {
+    const cfg = State.config;
+    const st = State.state;
+    const ov = TestMode.overrides;
+
+    const steps = Math.max(0, Math.floor(Number(stepsToday) || 0));
+    const heightBefore = st.height;
+    const stride = this.calcStride(heightBefore);
+
+    let distanceKm = (steps * stride) / 1000;
+    if (ov.distanceKm != null) distanceKm = Math.max(0, Number(ov.distanceKm));
+
+    const maxDist = this.maxRouteDistanceKm();
+    let newTotalDistanceKm = st.totalDistanceKm + distanceKm;
+    let newPositionKm = Math.min(newTotalDistanceKm, maxDist);
+
+    let currentIndex = this.findRegionIndexByPosition(newPositionKm);
+    if (ov.regionId) {
+      const idx = regionData.findIndex((r) => r.id === ov.regionId);
+      if (idx >= 0) {
+        currentIndex = idx;
+        newPositionKm = regionData[idx].cumulativeDistanceKm;
+        newTotalDistanceKm = Math.max(newTotalDistanceKm, newPositionKm);
+      }
+    }
+    const currentRegion = regionData[currentIndex];
+    const reachedFinal = newPositionKm >= maxDist;
+
+    // 通過ルート（東京〜到達地点）。到達済み地域として記録する。
+    const routeRegions = regionData.slice(0, currentIndex + 1);
+    for (let i = 1; i <= currentIndex; i++) {
+      const id = regionData[i].id;
+      if (!st.visitedRegionIds.includes(id)) st.visitedRegionIds.push(id);
+    }
+
+    const damage = this.calcDamage(distanceKm, heightBefore, currentRegion.damageCoefficient);
+
+    // 名産イベント抽選
+    let specialty = null;
+    if (!ov.forceNoEvent && currentRegion.id !== "tokyo") {
+      const list = specialtyData[currentRegion.id] || [];
+      if (list.length > 0) {
+        if (ov.specialtyName) {
+          specialty = list.find((s) => s.name === ov.specialtyName) || this.pickWeightedSpecialty(list);
+        } else {
+          specialty = this.pickWeightedSpecialty(list);
+        }
+      }
+    }
+
+    const growthGained = specialty ? specialty.growthPoints : 0;
+    st.growthPoints += growthGained;
+    const growthResult = this.applyGrowth();
+
+    // 累計データ更新
+    st.totalSteps += steps;
+    st.totalDistanceKm = newTotalDistanceKm;
+    st.playDays += 1;
+    st.totalDamageYen += damage.yen;
+    st.totalBuildingDamage += damage.buildings;
+    st.totalVehicleDamage += damage.vehicles;
+    if (specialty) {
+      st.eatenSpecialties.push({
+        regionId: currentRegion.id,
+        regionName: currentRegion.name,
+        name: specialty.name,
+        rarity: specialty.rarity,
+        date: todayStr(),
+      });
+    }
+
+    const historyEntry = {
+      date: todayStr(),
+      steps,
+      distanceKm,
+      regionId: currentRegion.id,
+      regionName: currentRegion.name,
+      buildings: damage.buildings,
+      vehicles: damage.vehicles,
+      yen: damage.yen,
+      specialtyName: specialty ? specialty.name : null,
+      growthGained,
+      heightBefore,
+      heightAfter: st.height,
+      leveledUp: growthResult.leveledUp,
+    };
+    st.history.unshift(historyEntry);
+    if (st.history.length > 100) st.history.length = 100;
+
+    TestMode.clearOneShotOverrides();
+    State.save();
+
+    return {
+      steps,
+      distanceKm,
+      stride,
+      heightBefore,
+      heightAfter: st.height,
+      currentRegion,
+      routeRegions,
+      reachedFinal,
+      damage,
+      specialty,
+      growthGained,
+      growthResult,
+      totalGrowthPoints: st.growthPoints,
+      nextThreshold: this.nextThreshold(),
+    };
+  },
+};
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+<title>巨人さんぽ</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div id="app">
+
+  <!-- ===================== A. メイン画面 ===================== -->
+  <section id="screen-main" class="screen active">
+    <h1 class="title">巨人さんぽ</h1>
+    <div class="sub-title" id="main-play-days">1日目</div>
+
+    <div class="stat-card">
+      <div class="stat-label">現在の巨人身長</div>
+      <div class="stat-value big" id="main-height">10m</div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-label">累計被害額</div>
+      <div class="stat-value big damage" id="main-total-damage">0億円</div>
+    </div>
+
+    <form id="steps-form" class="steps-form">
+      <label for="steps-input">今日の歩数</label>
+      <input type="number" id="steps-input" min="0" step="1" inputmode="numeric" placeholder="例: 8421" required />
+      <button type="submit" id="advance-btn" class="primary-btn">進撃する</button>
+    </form>
+
+    <button id="records-btn" class="secondary-btn">記録を見る</button>
+
+    <button id="testmode-btn" class="test-entry-btn">TEST MODE</button>
+  </section>
+
+  <!-- ===================== B. 結果画面 ===================== -->
+  <section id="screen-result" class="screen">
+    <h2 class="screen-heading">本日の進撃結果</h2>
+
+    <div class="result-grid">
+      <div class="stat-card small">
+        <div class="stat-label">今日の歩数</div>
+        <div class="stat-value" id="result-steps">0歩</div>
+      </div>
+      <div class="stat-card small">
+        <div class="stat-label">巨人身長</div>
+        <div class="stat-value" id="result-height">10m</div>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-label">進撃距離</div>
+      <div class="stat-value big" id="result-distance">0km</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">進撃ルート</div>
+      <ul class="route-list" id="result-route"></ul>
+    </div>
+
+    <div class="card highlight">
+      <div class="card-title">本日の到達地点</div>
+      <div class="reached-value" id="result-reached">-</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">被害状況</div>
+      <div class="damage-row"><span>建物被害</span><span id="result-buildings">0棟</span></div>
+      <div class="damage-row"><span>車両被害</span><span id="result-vehicles">0台</span></div>
+      <div class="damage-row damage-yen"><span>推定被害額</span><span id="result-yen">0億円</span></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">名産イベント</div>
+      <div id="result-specialty-event" class="specialty-event"></div>
+      <div class="growth-line">
+        成長ポイント <span id="result-growth-points">+0</span>
+        <span class="growth-progress" id="result-growth-progress"></span>
+      </div>
+    </div>
+
+    <div class="card levelup-card" id="result-growth-change"></div>
+
+    <button id="result-back-btn" class="primary-btn">戻る</button>
+  </section>
+
+  <!-- ===================== C. 記録画面 ===================== -->
+  <section id="screen-records" class="screen">
+    <h2 class="screen-heading">累計記録</h2>
+
+    <div class="record-grid">
+      <div class="stat-card small"><div class="stat-label">プレイ日数</div><div class="stat-value" id="rec-play-days">0日</div></div>
+      <div class="stat-card small"><div class="stat-label">累計歩数</div><div class="stat-value" id="rec-total-steps">0歩</div></div>
+      <div class="stat-card small"><div class="stat-label">累計移動距離</div><div class="stat-value" id="rec-total-distance">0km</div></div>
+      <div class="stat-card small"><div class="stat-label">現在の身長</div><div class="stat-value" id="rec-height">10m</div></div>
+      <div class="stat-card small"><div class="stat-label">成長ポイント</div><div class="stat-value" id="rec-growth-points">0</div></div>
+      <div class="stat-card small"><div class="stat-label">累計被害額</div><div class="stat-value" id="rec-total-damage">0億円</div></div>
+      <div class="stat-card small"><div class="stat-label">累計建物被害</div><div class="stat-value" id="rec-total-buildings">0棟</div></div>
+      <div class="stat-card small"><div class="stat-label">累計車両被害</div><div class="stat-value" id="rec-total-vehicles">0台</div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">到達済み地域</div>
+      <ul class="region-badges" id="rec-regions"></ul>
+    </div>
+
+    <div class="card">
+      <div class="card-title">食べた名産（最新30件）</div>
+      <ul class="plain-list" id="rec-specialties"></ul>
+    </div>
+
+    <div class="card">
+      <div class="card-title">進撃履歴</div>
+      <ul class="history-list" id="rec-history"></ul>
+    </div>
+
+    <button id="records-back-btn" class="primary-btn">戻る</button>
+  </section>
+
+</div>
+
+<!-- ===================== TEST MODE パネル ===================== -->
+<div id="testmode-modal" class="modal hidden">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h2>TEST MODE</h2>
+      <button id="testmode-close-btn" class="close-btn">×</button>
+    </div>
+
+    <div class="modal-body">
+
+      <fieldset>
+        <legend>プリセット</legend>
+        <div class="preset-grid">
+          <button id="preset-init-btn">初期状態</button>
+          <button id="preset-5000-btn">5,000歩テスト</button>
+          <button id="preset-10000-btn">10,000歩テスト</button>
+          <button id="preset-giant100-btn">巨人100m</button>
+          <button id="preset-giant500-btn">巨人500m</button>
+          <button id="preset-about-to-levelup-btn">サイズアップ直前</button>
+          <button id="preset-unlock-all-btn">全地域解放</button>
+          <button id="preset-huge-damage-btn">巨大被害テスト</button>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>プレイヤー / 巨人 / 被害係数（状態を直接編集）</legend>
+        <label>累計歩数 <input type="number" id="tm-total-steps" /></label>
+        <label>プレイ日数 <input type="number" id="tm-play-days" /></label>
+        <label>累計移動距離(km・現在地点) <input type="number" id="tm-total-distance" step="0.1" /></label>
+        <label>現在の身長(m・最も近い段階に補正) <input type="number" id="tm-height" /></label>
+        <label>現在の成長ポイント <input type="number" id="tm-growth-points" /></label>
+        <label>次のサイズアップに必要なポイント <input type="number" id="tm-next-threshold" /></label>
+        <label>累計被害額(億円) <input type="number" id="tm-total-damage" /></label>
+        <label>歩幅係数 <input type="number" id="tm-stride-coef" step="0.01" /></label>
+        <label>建物被害係数 <input type="number" id="tm-building-coef" step="0.1" /></label>
+        <label>車両被害係数 <input type="number" id="tm-vehicle-coef" step="0.1" /></label>
+        <label>被害額係数 <input type="number" id="tm-yen-coef" step="0.01" /></label>
+        <label>建物被害倍率 <input type="number" id="tm-building-mult" step="0.1" /></label>
+        <label>車両被害倍率 <input type="number" id="tm-vehicle-mult" step="0.1" /></label>
+        <label>被害額倍率 <input type="number" id="tm-yen-mult" step="0.1" /></label>
+        <button id="tm-apply-state-btn" class="primary-btn small-btn">状態に反映</button>
+      </fieldset>
+
+      <fieldset>
+        <legend>進撃</legend>
+        <label>到達地域を強制指定
+          <select id="tm-region-select"></select>
+        </label>
+        <button id="tm-force-region-btn" class="small-btn">この地域まで強制移動</button>
+
+        <label>次回の移動距離を直接指定(km)
+          <input type="number" id="tm-force-distance-value" step="0.1" />
+        </label>
+        <button id="tm-force-distance-btn" class="small-btn">次回のみ距離を固定</button>
+
+        <button id="tm-unlock-all-btn" class="small-btn">全地域解放</button>
+        <button id="tm-reset-visited-btn" class="small-btn">到達済み地域をリセット</button>
+      </fieldset>
+
+      <fieldset>
+        <legend>名産</legend>
+        <label>発生させる名産を指定（次回のみ）
+          <select id="tm-specialty-select"></select>
+        </label>
+        <button id="tm-force-specialty-btn" class="small-btn">次回のみ指定を適用</button>
+
+        <label class="checkbox-label"><input type="checkbox" id="tm-force-no-event" /> 名産イベントを発生させない</label>
+        <label class="checkbox-label"><input type="checkbox" id="tm-force-event" /> 名産イベントを強制発生させる</label>
+
+        <div class="sub-block">
+          <div class="sub-block-title">名産ごとのポイント／出現確率を編集</div>
+          <label>地域 <select id="tm-specialty-edit-region"></select></label>
+          <label>名産 <select id="tm-specialty-edit-index"></select></label>
+          <label>成長ポイント <input type="number" id="tm-specialty-edit-points" /></label>
+          <label>出現重み <input type="number" id="tm-specialty-edit-prob" step="0.05" /></label>
+          <button id="tm-apply-specialty-edit-btn" class="small-btn">この名産を更新</button>
+        </div>
+
+        <button id="tm-eat-all-btn" class="small-btn">全名産取得</button>
+        <button id="tm-reset-eaten-btn" class="small-btn">食べた名産履歴リセット</button>
+      </fieldset>
+
+      <fieldset>
+        <legend>実行</legend>
+        <div class="preset-grid">
+          <button id="tm-force-levelup-btn">サイズアップ実行</button>
+          <button id="tm-save-btn">セーブ</button>
+          <button id="tm-load-btn">データロード</button>
+          <button id="tm-gen-test-data-btn">テスト用データ生成</button>
+          <button id="tm-reset-all-btn" class="danger-btn">全データリセット</button>
+        </div>
+      </fieldset>
+
+    </div>
+  </div>
+</div>
+
+<script src="data.js"></script>
+<script src="state.js"></script>
+<script src="game.js"></script>
+<script src="testmode.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
+
+/**
+ * state.js — セーブデータ（gameState）と実行時設定（gameConfig）の管理
+ * localStorage の読み書きをここに集約する。
+ */
+
+const STORAGE_KEY_STATE = "kyojinSanpo.state.v1";
+const STORAGE_KEY_CONFIG = "kyojinSanpo.config.v1";
+
+function todayStr() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function createDefaultState() {
+  return {
+    playDays: 0,
+    totalSteps: 0,
+    totalDistanceKm: 0, // 巨人の累計移動距離（進撃ルート上の現在地点でもある）
+    height: defaultGameConfig.heightStages[0],
+    heightStageIndex: 0,
+    growthPoints: 0,
+    totalDamageYen: 0, // 億円単位
+    totalBuildingDamage: 0,
+    totalVehicleDamage: 0,
+    visitedRegionIds: [],
+    eatenSpecialties: [],
+    history: [],
+  };
+}
+
+function createDefaultConfig() {
+  // defaultGameConfig のディープコピーを返す（実行時に書き換えても data.js 側は汚さない）
+  return JSON.parse(JSON.stringify(defaultGameConfig));
+}
+
+const State = {
+  state: createDefaultState(),
+  config: createDefaultConfig(),
+
+  load() {
+    try {
+      const rawState = localStorage.getItem(STORAGE_KEY_STATE);
+      this.state = rawState ? { ...createDefaultState(), ...JSON.parse(rawState) } : createDefaultState();
+    } catch (e) {
+      this.state = createDefaultState();
+    }
+    try {
+      const rawConfig = localStorage.getItem(STORAGE_KEY_CONFIG);
+      this.config = rawConfig ? mergeConfig(createDefaultConfig(), JSON.parse(rawConfig)) : createDefaultConfig();
+    } catch (e) {
+      this.config = createDefaultConfig();
+    }
+  },
+
+  save() {
+    localStorage.setItem(STORAGE_KEY_STATE, JSON.stringify(this.state));
+    localStorage.setItem(STORAGE_KEY_CONFIG, JSON.stringify(this.config));
+  },
+
+  resetAll() {
+    localStorage.removeItem(STORAGE_KEY_STATE);
+    localStorage.removeItem(STORAGE_KEY_CONFIG);
+    this.state = createDefaultState();
+    this.config = createDefaultConfig();
+    this.save();
+  },
+};
+
+function mergeConfig(base, saved) {
+  return {
+    ...base,
+    ...saved,
+    damage: { ...base.damage, ...(saved.damage || {}) },
+  };
+}
+
+:root {
+  --bg: #1b1230;
+  --card-bg: #2a1d47;
+  --card-border: #4a3573;
+  --accent: #ff8a3d;
+  --accent-2: #ffcf56;
+  --danger: #ff5c6c;
+  --text: #f4eeff;
+  --text-dim: #c3b7e0;
+  --good: #6ee7a8;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Hiragino Maru Gothic ProN", "Yu Gothic", "Helvetica Neue", Arial, sans-serif;
+  min-height: 100vh;
+}
+
+#app {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 16px 16px 48px;
+}
+
+.screen {
+  display: none;
+}
+.screen.active {
+  display: block;
+  animation: fadeIn 0.2s ease-out;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.title {
+  text-align: center;
+  font-size: 32px;
+  margin: 8px 0 0;
+  letter-spacing: 0.05em;
+  text-shadow: 0 2px 0 rgba(0,0,0,0.3);
+}
+
+.sub-title {
+  text-align: center;
+  color: var(--text-dim);
+  margin-bottom: 16px;
+  font-size: 14px;
+}
+
+.screen-heading {
+  text-align: center;
+  font-size: 22px;
+  margin: 4px 0 16px;
+}
+
+.stat-card {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 16px;
+  padding: 16px;
+  margin-bottom: 12px;
+  text-align: center;
+}
+
+.stat-card.small {
+  padding: 10px;
+}
+
+.stat-label {
+  font-size: 13px;
+  color: var(--text-dim);
+  margin-bottom: 6px;
+}
+
+.stat-value {
+  font-size: 22px;
+  font-weight: 700;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.stat-value.big {
+  font-size: 40px;
+  color: var(--accent-2);
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
+}
+
+.stat-value.big.damage {
+  color: var(--danger);
+}
+
+.result-grid, .record-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.card {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 16px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+}
+
+.card.highlight {
+  border-color: var(--accent);
+  background: linear-gradient(135deg, #3a2555, #2a1d47);
+}
+
+.card-title {
+  font-size: 13px;
+  color: var(--text-dim);
+  margin-bottom: 8px;
+  font-weight: 700;
+}
+
+.route-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.route-list li {
+  padding: 4px 0;
+  font-weight: 600;
+}
+.route-list li:not(:last-child)::after {
+  content: "↓";
+  display: block;
+  color: var(--text-dim);
+  text-align: center;
+}
+
+.reached-value {
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--accent);
+  word-break: break-word;
+}
+
+.damage-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--card-border);
+  font-variant-numeric: tabular-nums;
+}
+.damage-row:last-child {
+  border-bottom: none;
+}
+.damage-row span:last-child {
+  font-weight: 700;
+  word-break: break-word;
+  text-align: right;
+  max-width: 60%;
+}
+.damage-row.damage-yen {
+  font-size: 18px;
+}
+.damage-row.damage-yen span:last-child {
+  color: var(--danger);
+  font-size: 22px;
+}
+
+.specialty-event p {
+  margin: 4px 0;
+}
+
+.growth-line {
+  margin-top: 10px;
+  font-size: 15px;
+}
+.growth-line #result-growth-points {
+  font-weight: 800;
+  color: var(--good);
+  font-size: 18px;
+}
+.growth-progress {
+  color: var(--text-dim);
+  font-size: 12px;
+  margin-left: 6px;
+}
+
+.levelup-card {
+  text-align: center;
+}
+.levelup-badge {
+  display: inline-block;
+  background: var(--accent);
+  color: #2a1d47;
+  font-weight: 800;
+  padding: 6px 18px;
+  border-radius: 999px;
+  font-size: 16px;
+  margin-bottom: 8px;
+  animation: pop 0.35s ease-out;
+}
+@keyframes pop {
+  0% { transform: scale(0.6); opacity: 0; }
+  70% { transform: scale(1.1); }
+  100% { transform: scale(1); opacity: 1; }
+}
+.levelup-change {
+  font-size: 26px;
+  font-weight: 800;
+}
+.levelup-new {
+  color: var(--accent-2);
+  font-size: 32px;
+}
+
+.steps-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 16px 0;
+}
+.steps-form label {
+  font-size: 14px;
+  color: var(--text-dim);
+}
+.steps-form input {
+  font-size: 22px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--card-border);
+  background: #140c26;
+  color: var(--text);
+  text-align: center;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.primary-btn {
+  width: 100%;
+  padding: 14px;
+  font-size: 18px;
+  font-weight: 800;
+  border: none;
+  border-radius: 14px;
+  background: linear-gradient(135deg, var(--accent), #ff5c6c);
+  color: white;
+  margin-top: 4px;
+}
+.primary-btn:active {
+  transform: scale(0.98);
+}
+
+.secondary-btn {
+  width: 100%;
+  padding: 12px;
+  font-size: 15px;
+  font-weight: 700;
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text);
+  margin-top: 10px;
+}
+
+.test-entry-btn {
+  display: block;
+  margin: 24px auto 0;
+  padding: 6px 14px;
+  font-size: 11px;
+  color: var(--text-dim);
+  background: transparent;
+  border: 1px solid var(--card-border);
+  border-radius: 999px;
+  opacity: 0.6;
+}
+
+.region-badges {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.region-badges li {
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  border: 1px solid var(--card-border);
+  color: var(--text-dim);
+}
+.region-badges li.visited {
+  background: var(--accent);
+  color: #2a1d47;
+  border-color: var(--accent);
+  font-weight: 700;
+}
+
+.plain-list, .history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.plain-list li {
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--card-border);
+  font-size: 14px;
+}
+.plain-list li.empty, .history-list li.empty {
+  color: var(--text-dim);
+  border-bottom: none;
+}
+
+.history-list li {
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--card-border);
+}
+.history-row-1 {
+  font-weight: 700;
+}
+.history-row-2 {
+  font-size: 12px;
+  color: var(--text-dim);
+  margin-top: 2px;
+  word-break: break-word;
+}
+
+/* ===================== TEST MODE ===================== */
+.modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.6);
+  z-index: 100;
+  display: flex;
+  align-items: flex-end;
+}
+.modal.hidden {
+  display: none;
+}
+.modal-content {
+  background: var(--bg);
+  width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+  border-radius: 20px 20px 0 0;
+  border: 1px solid var(--card-border);
+  margin: 0 auto;
+  max-width: 480px;
+}
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--card-border);
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+}
+.modal-header h2 {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: 0.1em;
+}
+.close-btn {
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-size: 22px;
+  line-height: 1;
+}
+.modal-body {
+  padding: 12px 16px 32px;
+}
+
+fieldset {
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  margin-bottom: 14px;
+  padding: 10px 12px 14px;
+}
+legend {
+  font-size: 12px;
+  color: var(--text-dim);
+  padding: 0 6px;
+}
+
+.modal-body label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  margin: 8px 0;
+  color: var(--text-dim);
+}
+.modal-body input, .modal-body select {
+  background: #140c26;
+  border: 1px solid var(--card-border);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 13px;
+  width: 55%;
+}
+.checkbox-label {
+  justify-content: flex-start !important;
+}
+.checkbox-label input {
+  width: auto !important;
+}
+
+.small-btn {
+  width: 100%;
+  padding: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: 10px;
+  border: 1px solid var(--card-border);
+  background: #3a2555;
+  color: var(--text);
+  margin: 6px 0 2px;
+}
+
+.preset-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.preset-grid button {
+  padding: 10px 4px;
+  font-size: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--card-border);
+  background: #3a2555;
+  color: var(--text);
+  font-weight: 700;
+}
+
+.danger-btn {
+  background: var(--danger) !important;
+  color: white !important;
+  border-color: var(--danger) !important;
+}
+
+.sub-block {
+  border-top: 1px dashed var(--card-border);
+  margin-top: 10px;
+  padding-top: 8px;
+}
+.sub-block-title {
+  font-size: 12px;
+  color: var(--text-dim);
+  margin-bottom: 4px;
+}
+
+@media (min-width: 500px) {
+  .modal {
+    align-items: center;
+  }
+  .modal-content {
+    border-radius: 20px;
+  }
+}
+
+/**
+ * testmode.js — 開発・バランス調整用の TEST MODE
+ * gameState / gameConfig / regionData / specialtyData を直接いじれるパネル。
+ * 通常プレイのロジック(game.js)は一切変更せず、そこに渡す値やデータを外側から書き換えるだけ。
+ */
+
+const TestMode = {
+  // advance() が読む一度きりの上書き値（使用後は自動でクリアされる）
+  overrides: {
+    specialtyName: null, // 次の進撃で強制的に食べさせる名産
+    distanceKm: null, // 次の進撃の移動距離を直接指定
+    forceNoEvent: false, // 名産イベントを発生させない（チェックボックス、持続）
+    forceEvent: false, // 名産候補が無くても強制的にイベントを起こす（チェックボックス、持続）
+  },
+
+  clearOneShotOverrides() {
+    this.overrides.specialtyName = null;
+    this.overrides.distanceKm = null;
+  },
+};
+
+function regionOptionsHtml(selectedId) {
+  return regionData
+    .filter((r) => r.id !== "tokyo")
+    .map((r) => `<option value="${r.id}" ${r.id === selectedId ? "selected" : ""}>${r.name}</option>`)
+    .join("");
+}
+
+function allSpecialtyOptionsHtml() {
+  let html = '<option value="">指定なし（通常抽選）</option>';
+  for (const region of regionData) {
+    const list = specialtyData[region.id] || [];
+    if (!list.length) continue;
+    html += `<optgroup label="${region.name}">`;
+    html += list.map((s) => `<option value="${s.name}">${s.name}（+${s.growthPoints}）</option>`).join("");
+    html += `</optgroup>`;
+  }
+  return html;
+}
+
+function bindTestModeUI() {
+  const $ = (id) => document.getElementById(id);
+
+  const modal = $("testmode-modal");
+  $("testmode-btn").addEventListener("click", () => {
+    refreshTestModeFields();
+    modal.classList.remove("hidden");
+  });
+  $("testmode-close-btn").addEventListener("click", () => modal.classList.add("hidden"));
+
+  $("tm-region-select").innerHTML = regionOptionsHtml();
+  $("tm-specialty-select").innerHTML = allSpecialtyOptionsHtml();
+  $("tm-specialty-edit-region").innerHTML = regionOptionsHtml();
+  $("tm-specialty-edit-region").addEventListener("change", refreshSpecialtyEditOptions);
+  refreshSpecialtyEditOptions();
+
+  // --- 状態を一括反映 ---
+  $("tm-apply-state-btn").addEventListener("click", () => {
+    const st = State.state;
+    const cfg = State.config;
+
+    st.totalSteps = Math.max(0, Math.floor(Number($("tm-total-steps").value) || 0));
+    st.playDays = Math.max(0, Math.floor(Number($("tm-play-days").value) || 0));
+    st.totalDistanceKm = Math.max(0, Number($("tm-total-distance").value) || 0);
+    st.growthPoints = Math.max(0, Number($("tm-growth-points").value) || 0);
+    st.totalDamageYen = Math.max(0, Number($("tm-total-damage").value) || 0);
+
+    const heightInput = Math.max(1, Number($("tm-height").value) || cfg.heightStages[0]);
+    let closestIdx = 0;
+    let closestDiff = Infinity;
+    cfg.heightStages.forEach((h, i) => {
+      const diff = Math.abs(h - heightInput);
+      if (diff < closestDiff) {
+        closestDiff = diff;
+        closestIdx = i;
+      }
+    });
+    st.heightStageIndex = closestIdx;
+    st.height = cfg.heightStages[closestIdx];
+
+    cfg.strideCoefficient = Math.max(0.01, Number($("tm-stride-coef").value) || cfg.strideCoefficient);
+    cfg.damage.buildingCoefficient = Number($("tm-building-coef").value) || 0;
+    cfg.damage.vehicleCoefficient = Number($("tm-vehicle-coef").value) || 0;
+    cfg.damage.yenCoefficient = Number($("tm-yen-coef").value) || 0;
+    cfg.damage.buildingMultiplier = Number($("tm-building-mult").value) || 0;
+    cfg.damage.vehicleMultiplier = Number($("tm-vehicle-mult").value) || 0;
+    cfg.damage.yenMultiplier = Number($("tm-yen-mult").value) || 0;
+
+    const thresholdInput = $("tm-next-threshold").value;
+    if (thresholdInput !== "" && st.heightStageIndex < cfg.heightStages.length - 1) {
+      cfg.growthThresholds[st.heightStageIndex] = Math.max(1, Math.floor(Number(thresholdInput)));
+    }
+
+    State.save();
+    UI.renderMain();
+    refreshTestModeFields();
+    alert("反映しました");
+  });
+
+  // --- 進撃系 ---
+  $("tm-force-region-btn").addEventListener("click", () => {
+    const region = regionData.find((r) => r.id === $("tm-region-select").value);
+    if (!region) return;
+    State.state.totalDistanceKm = Math.max(State.state.totalDistanceKm, region.cumulativeDistanceKm);
+    const idx = regionData.indexOf(region);
+    for (let i = 1; i <= idx; i++) {
+      const id = regionData[i].id;
+      if (!State.state.visitedRegionIds.includes(id)) State.state.visitedRegionIds.push(id);
+    }
+    State.save();
+    UI.renderMain();
+    refreshTestModeFields();
+  });
+
+  $("tm-force-distance-btn").addEventListener("click", () => {
+    const v = Number($("tm-force-distance-value").value);
+    TestMode.overrides.distanceKm = isNaN(v) ? null : Math.max(0, v);
+    alert("次回の進撃1回だけ、移動距離が " + TestMode.overrides.distanceKm + "km に固定されます");
+  });
+
+  $("tm-unlock-all-btn").addEventListener("click", () => {
+    State.state.visitedRegionIds = regionData.filter((r) => r.id !== "tokyo").map((r) => r.id);
+    State.save();
+    refreshTestModeFields();
+    UI.renderMain();
+  });
+
+  $("tm-reset-visited-btn").addEventListener("click", () => {
+    State.state.visitedRegionIds = [];
+    State.save();
+    refreshTestModeFields();
+  });
+
+  // --- 名産系 ---
+  $("tm-force-specialty-btn").addEventListener("click", () => {
+    TestMode.overrides.specialtyName = $("tm-specialty-select").value || null;
+    alert(
+      TestMode.overrides.specialtyName
+        ? `次の進撃1回だけ「${TestMode.overrides.specialtyName}」を強制的に発生させます`
+        : "強制指定を解除しました"
+    );
+  });
+
+  $("tm-force-no-event").addEventListener("change", (e) => {
+    TestMode.overrides.forceNoEvent = e.target.checked;
+  });
+  $("tm-force-event").addEventListener("change", (e) => {
+    TestMode.overrides.forceEvent = e.target.checked;
+  });
+
+  $("tm-apply-specialty-edit-btn").addEventListener("click", () => {
+    const regionId = $("tm-specialty-edit-region").value;
+    const list = specialtyData[regionId] || [];
+    const specialty = list[Number($("tm-specialty-edit-index").value)];
+    if (!specialty) return;
+    const points = Number($("tm-specialty-edit-points").value);
+    const prob = Number($("tm-specialty-edit-prob").value);
+    if (!isNaN(points)) specialty.growthPoints = Math.max(0, points);
+    if (!isNaN(prob)) specialty.probability = Math.max(0, prob);
+    $("tm-specialty-select").innerHTML = allSpecialtyOptionsHtml();
+    alert(`${specialty.name} を更新しました（成長P:${specialty.growthPoints} / 出現重み:${specialty.probability}）`);
+  });
+
+  $("tm-eat-all-btn").addEventListener("click", () => {
+    for (const region of regionData) {
+      const list = specialtyData[region.id] || [];
+      for (const s of list) {
+        State.state.eatenSpecialties.push({
+          regionId: region.id,
+          regionName: region.name,
+          name: s.name,
+          rarity: s.rarity,
+          date: todayStr(),
+        });
+      }
+      if (region.id !== "tokyo" && !State.state.visitedRegionIds.includes(region.id)) {
+        State.state.visitedRegionIds.push(region.id);
+      }
+    }
+    State.save();
+    refreshTestModeFields();
+  });
+
+  $("tm-reset-eaten-btn").addEventListener("click", () => {
+    State.state.eatenSpecialties = [];
+    State.save();
+    refreshTestModeFields();
+  });
+
+  // --- サイズアップ強制実行 ---
+  $("tm-force-levelup-btn").addEventListener("click", () => {
+    const cfg = State.config;
+    const st = State.state;
+    if (st.heightStageIndex >= cfg.heightStages.length - 1) {
+      alert("既に最大サイズです");
+      return;
+    }
+    st.growthPoints = cfg.growthThresholds[st.heightStageIndex];
+    const result = Game.applyGrowth();
+    State.save();
+    UI.renderMain();
+    refreshTestModeFields();
+    alert(`サイズアップ！ ${result.oldHeight}m → ${result.newHeight}m`);
+  });
+
+  // --- セーブ関連 ---
+  $("tm-save-btn").addEventListener("click", () => {
+    State.save();
+    alert("保存しました");
+  });
+  $("tm-load-btn").addEventListener("click", () => {
+    State.load();
+    UI.renderMain();
+    refreshTestModeFields();
+    alert("読み込みました");
+  });
+  $("tm-reset-all-btn").addEventListener("click", () => {
+    if (!confirm("全データをリセットします。よろしいですか？")) return;
+    State.resetAll();
+    UI.renderMain();
+    refreshTestModeFields();
+    UI.switchScreen("main");
+    modal.classList.add("hidden");
+  });
+  $("tm-gen-test-data-btn").addEventListener("click", () => {
+    generateTestData();
+    UI.renderMain();
+    refreshTestModeFields();
+    alert("テスト用データを生成しました");
+  });
+
+  // --- プリセット ---
+  $("preset-init-btn").addEventListener("click", () => {
+    if (!confirm("初期状態に戻します。よろしいですか？")) return;
+    State.resetAll();
+    UI.renderMain();
+    refreshTestModeFields();
+    modal.classList.add("hidden");
+    UI.switchScreen("main");
+  });
+
+  $("preset-5000-btn").addEventListener("click", () => {
+    modal.classList.add("hidden");
+    UI.switchScreen("main");
+    $("steps-input").value = 5000;
+    UI.doAdvance(5000);
+  });
+
+  $("preset-10000-btn").addEventListener("click", () => {
+    modal.classList.add("hidden");
+    UI.switchScreen("main");
+    $("steps-input").value = 10000;
+    UI.doAdvance(10000);
+  });
+
+  $("preset-giant100-btn").addEventListener("click", () => {
+    setGiantHeightExact(100);
+    UI.renderMain();
+    refreshTestModeFields();
+  });
+
+  $("preset-giant500-btn").addEventListener("click", () => {
+    setGiantHeightExact(500);
+    UI.renderMain();
+    refreshTestModeFields();
+  });
+
+  $("preset-about-to-levelup-btn").addEventListener("click", () => {
+    const cfg = State.config;
+    const st = State.state;
+    if (st.heightStageIndex >= cfg.heightStages.length - 1) {
+      alert("既に最大サイズです");
+      return;
+    }
+    st.growthPoints = cfg.growthThresholds[st.heightStageIndex] - 1;
+    State.save();
+    refreshTestModeFields();
+    alert("次に名産を1つ食べると必ずサイズアップします");
+  });
+
+  $("preset-unlock-all-btn").addEventListener("click", () => {
+    State.state.visitedRegionIds = regionData.filter((r) => r.id !== "tokyo").map((r) => r.id);
+    State.save();
+    refreshTestModeFields();
+  });
+
+  $("preset-huge-damage-btn").addEventListener("click", () => {
+    State.config.damage.buildingMultiplier = 50;
+    State.config.damage.vehicleMultiplier = 50;
+    State.config.damage.yenMultiplier = 50;
+    State.save();
+    refreshTestModeFields();
+    modal.classList.add("hidden");
+    UI.switchScreen("main");
+    $("steps-input").value = 10000;
+    UI.doAdvance(10000);
+  });
+}
+
+function setGiantHeightExact(height) {
+  const cfg = State.config;
+  const st = State.state;
+  const idx = cfg.heightStages.indexOf(height);
+  st.heightStageIndex = idx >= 0 ? idx : st.heightStageIndex;
+  st.height = height;
+  st.growthPoints = 0;
+  State.save();
+}
+
+function refreshSpecialtyEditOptions() {
+  const $ = (id) => document.getElementById(id);
+  const regionId = $("tm-specialty-edit-region").value;
+  const list = specialtyData[regionId] || [];
+  $("tm-specialty-edit-index").innerHTML = list
+    .map((s, i) => `<option value="${i}">${s.name}</option>`)
+    .join("");
+  if (list.length) {
+    $("tm-specialty-edit-points").value = list[0].growthPoints;
+    $("tm-specialty-edit-prob").value = list[0].probability;
+  }
+  $("tm-specialty-edit-index").onchange = () => {
+    const s = list[Number($("tm-specialty-edit-index").value)];
+    if (s) {
+      $("tm-specialty-edit-points").value = s.growthPoints;
+      $("tm-specialty-edit-prob").value = s.probability;
+    }
+  };
+}
+
+function refreshTestModeFields() {
+  const $ = (id) => document.getElementById(id);
+  const st = State.state;
+  const cfg = State.config;
+
+  $("tm-total-steps").value = st.totalSteps;
+  $("tm-play-days").value = st.playDays;
+  $("tm-total-distance").value = Math.round(st.totalDistanceKm * 10) / 10;
+  $("tm-height").value = st.height;
+  $("tm-growth-points").value = st.growthPoints;
+  $("tm-total-damage").value = st.totalDamageYen;
+  $("tm-stride-coef").value = cfg.strideCoefficient;
+  $("tm-building-coef").value = cfg.damage.buildingCoefficient;
+  $("tm-vehicle-coef").value = cfg.damage.vehicleCoefficient;
+  $("tm-yen-coef").value = cfg.damage.yenCoefficient;
+  $("tm-building-mult").value = cfg.damage.buildingMultiplier;
+  $("tm-vehicle-mult").value = cfg.damage.vehicleMultiplier;
+  $("tm-yen-mult").value = cfg.damage.yenMultiplier;
+  $("tm-next-threshold").value =
+    st.heightStageIndex < cfg.heightStages.length - 1 ? cfg.growthThresholds[st.heightStageIndex] : "";
+  $("tm-next-threshold").disabled = st.heightStageIndex >= cfg.heightStages.length - 1;
+}
+
+function generateTestData() {
+  State.resetAll();
+  const st = State.state;
+  const days = 5 + Math.floor(Math.random() * 5);
+  for (let i = 0; i < days; i++) {
+    const steps = 2000 + Math.floor(Math.random() * 10000);
+    Game.advance(steps);
+  }
+}
+
+/**
+ * ui.js — 画面描画とイベント処理
+ * メイン画面 / 結果画面 / 記録画面の3画面を切り替えて表示する。
+ */
+
+function formatInt(n) {
+  return Math.round(n).toLocaleString("ja-JP");
+}
+
+function formatDistance(km) {
+  const rounded = Math.round(km * 10) / 10;
+  return rounded.toLocaleString("ja-JP", { maximumFractionDigits: 1 }) + "km";
+}
+
+function formatOku(oku) {
+  const abs = Math.abs(oku);
+  if (abs >= 10000) {
+    const cho = oku / 10000;
+    return cho.toLocaleString("ja-JP", { maximumFractionDigits: 2 }) + "兆円";
+  }
+  return formatInt(oku) + "億円";
+}
+
+function rarityLabel(rarity) {
+  if (rarity === "rare") return "★レア";
+  if (rarity === "superrare") return "★★超レア";
+  return "通常";
+}
+
+const UI = {
+  switchScreen(name) {
+    document.querySelectorAll(".screen").forEach((el) => el.classList.remove("active"));
+    document.getElementById(`screen-${name}`).classList.add("active");
+    window.scrollTo(0, 0);
+  },
+
+  renderMain() {
+    const st = State.state;
+    document.getElementById("main-height").textContent = `${formatInt(st.height)}m`;
+    document.getElementById("main-total-damage").textContent = formatOku(st.totalDamageYen);
+    document.getElementById("main-play-days").textContent = `${st.playDays}日目`;
+  },
+
+  doAdvance(stepsValue) {
+    const result = Game.advance(stepsValue);
+    this.renderMain();
+    this.showResult(result);
+    this.switchScreen("result");
+  },
+
+  showResult(result) {
+    const st = State.state;
+
+    document.getElementById("result-steps").textContent = `${formatInt(result.steps)}歩`;
+    document.getElementById("result-height").textContent = `${formatInt(result.heightBefore)}m`;
+    document.getElementById("result-distance").textContent = formatDistance(result.distanceKm);
+
+    const routeEl = document.getElementById("result-route");
+    routeEl.innerHTML = result.routeRegions.map((r) => `<li>${r.name}</li>`).join("");
+
+    document.getElementById("result-reached").textContent = result.currentRegion.name;
+    if (result.reachedFinal) {
+      document.getElementById("result-reached").textContent += "（進撃ルート踏破！）";
+    }
+
+    document.getElementById("result-buildings").textContent = `${formatInt(result.damage.buildings)}棟`;
+    document.getElementById("result-vehicles").textContent = `${formatInt(result.damage.vehicles)}台`;
+    document.getElementById("result-yen").textContent = formatOku(result.damage.yen);
+
+    const eventBox = document.getElementById("result-specialty-event");
+    if (result.specialty) {
+      eventBox.innerHTML = `
+        <p>巨人は大量に置かれた「${result.specialty.name}」を発見した！</p>
+        <p>「${result.specialty.name}」を食べ尽くした！（${rarityLabel(result.specialty.rarity)}）</p>
+      `;
+    } else {
+      eventBox.innerHTML = `<p>今日はこの土地で目立った名産に出会えなかった…</p>`;
+    }
+
+    document.getElementById("result-growth-points").textContent = `+${formatInt(result.growthGained)}`;
+    const nextInfo = result.nextThreshold
+      ? `（現在 ${formatInt(result.totalGrowthPoints)} / 次まで ${formatInt(result.nextThreshold)}）`
+      : "（最大サイズに到達済み）";
+    document.getElementById("result-growth-progress").textContent = nextInfo;
+
+    const growthBox = document.getElementById("result-growth-change");
+    if (result.growthResult.leveledUp) {
+      growthBox.innerHTML = `
+        <div class="levelup-badge">サイズアップ！</div>
+        <div class="levelup-change">${formatInt(result.growthResult.oldHeight)}m → <span class="levelup-new">${formatInt(
+        result.growthResult.newHeight
+      )}m</span></div>
+      `;
+    } else {
+      growthBox.innerHTML = `<div class="levelup-change">現在の身長 ${formatInt(result.heightAfter)}m（変化なし）</div>`;
+    }
+  },
+
+  renderRecords() {
+    const st = State.state;
+
+    document.getElementById("rec-play-days").textContent = `${formatInt(st.playDays)}日`;
+    document.getElementById("rec-total-steps").textContent = `${formatInt(st.totalSteps)}歩`;
+    document.getElementById("rec-total-distance").textContent = formatDistance(st.totalDistanceKm);
+    document.getElementById("rec-height").textContent = `${formatInt(st.height)}m`;
+    document.getElementById("rec-growth-points").textContent = formatInt(st.growthPoints);
+    document.getElementById("rec-total-damage").textContent = formatOku(st.totalDamageYen);
+    document.getElementById("rec-total-buildings").textContent = `${formatInt(st.totalBuildingDamage)}棟`;
+    document.getElementById("rec-total-vehicles").textContent = `${formatInt(st.totalVehicleDamage)}台`;
+
+    const regionsEl = document.getElementById("rec-regions");
+    regionsEl.innerHTML = regionData
+      .filter((r) => r.id !== "tokyo")
+      .map((r) => {
+        const visited = st.visitedRegionIds.includes(r.id);
+        return `<li class="${visited ? "visited" : "unvisited"}">${r.name}</li>`;
+      })
+      .join("");
+
+    const specialtiesEl = document.getElementById("rec-specialties");
+    if (st.eatenSpecialties.length === 0) {
+      specialtiesEl.innerHTML = `<li class="empty">まだ何も食べていません</li>`;
+    } else {
+      specialtiesEl.innerHTML = [...st.eatenSpecialties]
+        .slice(-30)
+        .reverse()
+        .map((s) => `<li>${s.date} ${s.regionName}：${s.name}（${rarityLabel(s.rarity)}）</li>`)
+        .join("");
+    }
+
+    const historyEl = document.getElementById("rec-history");
+    if (st.history.length === 0) {
+      historyEl.innerHTML = `<li class="empty">まだ進撃記録がありません</li>`;
+    } else {
+      historyEl.innerHTML = st.history
+        .map(
+          (h) => `
+        <li>
+          <div class="history-row-1">${h.date}　${formatInt(h.steps)}歩　→　${h.regionName}${h.leveledUp ? "（サイズアップ！）" : ""}</div>
+          <div class="history-row-2">距離 ${formatDistance(h.distanceKm)}／身長 ${formatInt(h.heightBefore)}m→${formatInt(
+            h.heightAfter
+          )}m／被害 ${formatOku(h.yen)}${h.specialtyName ? `／名産：${h.specialtyName}` : ""}</div>
+        </li>`
+        )
+        .join("");
+    }
+  },
+};
+
+document.addEventListener("DOMContentLoaded", () => {
+  State.load();
+  UI.renderMain();
+  bindTestModeUI();
+
+  document.getElementById("steps-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const raw = document.getElementById("steps-input").value;
+    const steps = Math.max(0, Math.floor(Number(raw) || 0));
+    UI.doAdvance(steps);
+  });
+
+  document.getElementById("result-back-btn").addEventListener("click", () => {
+    document.getElementById("steps-input").value = "";
+    UI.switchScreen("main");
+  });
+
+  document.getElementById("records-btn").addEventListener("click", () => {
+    UI.renderRecords();
+    UI.switchScreen("records");
+  });
+
+  document.getElementById("records-back-btn").addEventListener("click", () => {
+    UI.switchScreen("main");
+  });
+});
